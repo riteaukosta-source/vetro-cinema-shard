@@ -1,2 +1,19 @@
 # vetro-cinema-shard
-Shard Vetro « Cinéma » : préréglage image cinéma en un clic pour TV Samsung Tizen (Filmmaker Mode, Netteté 0, Couleur 25, Contraste 45, LED Clear Motion off).
+
+Shard Vetro « Cinéma » : préréglage image cinéma en un clic pour TV Samsung Tizen (testé à blanc ; première version).
+
+## Installation
+
+1. Télécharger [cinema-1.0.0.vplugin](https://github.com/riteaukosta-source/vetro-cinema-shard/releases/download/v1.0.0/cinema-1.0.0.vplugin)
+2. Ouvrir **Vetro Shards → Install from a file** (ou « Installer depuis un fichier »), choisir le fichier, puis activer le shard.
+3. Afficher la source à régler (ex. HDMI 4), ouvrir l'onglet **Cinéma**, appuyer sur **Appliquer le préréglage cinéma**.
+
+## Ce que fait le préréglage
+
+- Mode image : **Filmmaker Mode** (SDR 655360 ou HDR 655361, selon ce que la TV propose)
+- Netteté 0 · Couleur 25 · Contraste 45 (50 en HDR) · Rétroéclairage 20 (50 en HDR) · LED Clear Motion off (0)
+
+Chaque écriture est relue. Les réglages sont enregistrés par source et par mode d'image ; le HDR a ses propres valeurs.
+Non couvert (pas de méthode D-Bus connue ou testée par Vetro) : Nuance couleur Chaud 2, Amélioration du contraste, Atténuation locale, Détail des ombres, Gamma — à régler dans le menu TV si souhaité.
+
+Source : [plugins/cinema/](plugins/cinema/). SHA-256 du paquet : `6dab488cc4009fc408c94988c2be841eaace6232845aacd02f60942b03a345ef`.
