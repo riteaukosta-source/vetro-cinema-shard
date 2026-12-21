@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinéma</title>
+<style>
+  body { font: 16px/1.45 system-ui, sans-serif; margin: 24px; max-width: 44em; }
+  h2 { margin: 0 0 4px; }
+  p { margin: 0 0 16px; opacity: .85; }
+  button { font: inherit; padding: 14px 22px; border-radius: 10px; border: 0; background: #1f6feb; color: #fff; cursor: pointer; }
+  button.ghost { background: transparent; color: inherit; border: 1px solid #888; margin-left: 6px; }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { margin: 16px 0 8px; white-space: pre-wrap; min-height: 1.4em; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  td { padding: 6px 8px; border-bottom: 1px solid rgba(128,128,128,.25); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .ko { color: #d33; }
+  .ok { color: #2a9d4b; }
+  small { opacity: .7; }
+</style>
+</head>
+<body>
+<h2>Cinéma</h2>
+<p>Applique le préréglage cinéma à la source affichée : <b>Filmmaker Mode</b>, Netteté 0, Couleur 25, Contraste 45 (50 en HDR), Rétroéclairage 20 (50 en HDR), LED Clear Motion off. Chaque source garde ensuite ses réglages.</p>
+<div>
+  <button id="b">Appliquer le préréglage cinéma</button>
+  <button id="r" class="ghost">Lire les réglages</button>
+</div>
+<div id="msg"></div>
+<table id="t"></table>
+<p><small>Réglages enregistrés par source et par mode ; le HDR a ses propres valeurs.</small></p>
+<script>
+var b = document.getElementById('b'), rb = document.getElementById('r'), m = document.getElementById('msg'), t = document.getElementById('t');
+function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+function modeName(id) {
+  var n = { 65536: 'Dynamic', 393224: 'Dynamic', 65541: 'Entertain', 65537: 'Standard', 393216: 'Standard', 458753: 'Standard', 458756: 'Standard', 327705: 'Standard', 65552: 'Eco', 393227: 'Eco', 458775: 'Eco', 458776: 'Eco', 65542: 'Natural', 65538: 'Movie', 393217: 'Movie', 65539: 'Calibrated Night', 393218: 'Calibrated Night', 65540: 'Calibrated Day', 393219: 'Calibrated Day', 589824: 'Adaptive Picture', 589825: 'Adaptive Picture', 655360: 'Filmmaker Mode', 655361: 'Filmmaker Mode', 65547: 'Game', 393222: 'Game', 327687: 'See colours' };
+  return n[id] || (id == null ? '—' : 'mode ' + id);
+}
+function show(s) {
+  b.disabled = !!s.busy;
+  b.textContent = s.busy ? 'Application…' : 'Appliquer le préréglage cinéma';
+  m.textContent = s.message || s.error || '';
+  if (s.rows) {
+    var h = '';
+    for (var i = 0; i < s.rows.length; i++) {
+      var r = s.rows[i], val = r.after != null ? r.after : (r.value != null ? r.value : '—');
+      h += '<tr><td>' + esc(r.label) + '</td><td class="' + (r.ok ? 'ok' : 'ko') + '">' + (r.ok ? '✓ ' : '✗ ') + esc(val) + (r.ok ? '' : ' — ' + esc(r.detail || '')) + '</td></tr>';
+    }
+    t.innerHTML = h;
+  } else if (s.current) {
+    var c = s.current, rows = [['Mode image', modeName(c.pictureMode)], ['Netteté', c.sharpness], ['Couleur', c.color], ['Contraste', c.contrast], ['Rétroéclairage', c.backlight], ['LED Clear Motion', c.ledClearMotion]];
+    var h2 = '';
+    for (var k = 0; k < rows.length; k++) h2 += '<tr><td>' + esc(rows[k][0]) + '</td><td>' + esc(rows[k][1] == null ? '—' : rows[k][1]) + '</td></tr>';
+    t.innerHTML = h2;
+  }
+}
+function load() { fetch('state').then(function (r) { return r.json(); }).then(show).catch(function () { m.textContent = 'La TV ne répond pas.'; }); }
+b.onclick = function () {
+  b.disabled = true; b.textContent = 'Application…'; m.textContent = 'Application en cours…';
+  fetch('apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    .then(function (r) { return r.json(); }).then(show)
+    .catch(function () { b.disabled = false; b.textContent = 'Appliquer le préréglage cinéma'; m.textContent = 'La TV ne répond pas.'; });
+};
+rb.onclick = function () {
+  m.textContent = 'Lecture…';
+  fetch('read').then(function (r) { return r.json(); }).then(show).catch(function () { m.textContent = 'La TV ne répond pas.'; });
+};
+load();
+</script>
+</body>
+</html>
