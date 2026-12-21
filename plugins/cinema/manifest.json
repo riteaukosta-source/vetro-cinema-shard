@@ -1,0 +1,15 @@
+{
+  "id": "cinema",
+  "name": "Cinéma",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "riteaukosta",
+  "description": "Préréglage image cinéma en un clic : Filmmaker Mode, Netteté 0, Couleur 25, Contraste 45, LED Clear Motion off — pour la source affichée.",
+  "permissions": [
+    "exec"
+  ],
+  "main": "index.js",
+  "ui": {
+    "label": "Cinéma"
+  }
+}
