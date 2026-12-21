@@ -1,10 +1,10 @@
 # vetro-cinema-shard
 
-Shard Vetro « Cinéma » : préréglage image cinéma en un clic pour TV Samsung Tizen (testé à blanc ; première version).
+Shard Vetro « Cinéma » : préréglage image cinéma en un clic pour TV Samsung Tizen (v1.0.0, testé à blanc — première version).
 
 ## Installation
 
-1. Télécharger [cinema-1.0.0.vplugin](https://github.com/riteaukosta-source/vetro-cinema-shard/releases/download/v1.0.0/cinema-1.0.0.vplugin)
+1. Télécharger [cinema-1.0.0.vplugin](https://github.com/riteaukosta-source/vetro-cinema-shard/blob/main/dist/cinema-1.0.0.vplugin) (bouton **Download** sur la page du fichier, ou *Raw* puis enregistrer sous), ou utiliser le fichier .vplugin joint dans la conversation.
 2. Ouvrir **Vetro Shards → Install from a file** (ou « Installer depuis un fichier »), choisir le fichier, puis activer le shard.
 3. Afficher la source à régler (ex. HDMI 4), ouvrir l'onglet **Cinéma**, appuyer sur **Appliquer le préréglage cinéma**.
 
