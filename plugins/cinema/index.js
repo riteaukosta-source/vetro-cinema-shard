@@ -38,7 +38,7 @@ module.exports = function (ctx) {
         { id: 'ledClearMotion', label: 'LED Clear Motion', get: 'GetLedClearMotion', args: 'i 0', set: 'SetLedClearMotion', sig: 'ii', sdr: 0, hdr: 0 }
     ];
     var READS = [
-        { id: 'pictureMode', get: 'GetPictureMode', args: 'i 0' },
+        { id: 'pictureMode', get: 'GetPictureMode', args: 'i 1' },
         { id: 'sharpness', get: 'GetSharpness', args: 'i 0' },
         { id: 'color', get: 'GetColorStrength', args: 'i 0' },
         { id: 'contrast', get: 'GetContrast', args: 'i 0' },
@@ -69,12 +69,19 @@ module.exports = function (ctx) {
             return { exit_code: -1, stdout: '', stderr: String((e && e.message) || e) };
         });
     }
-    function readOne(get, args) {
+    // Lecture brute : renvoie la valeur et le texte exact de la TV (pour le diagnostic).
+    function readRaw(get, args) {
         return run(PREFIX + get + (args ? ' ' + args : ''), 5000).then(function (r) {
-            if (r.exit_code) return null;
+            if (r.exit_code) return { ok: false, value: null, raw: errText(r).slice(0, 120) };
             var a = ints(r.stdout);
-            return a.length ? a[0] : null;
+            if (!a.length) return { ok: false, value: null, raw: (textOf(r) || 'réponse vide').slice(0, 120) };
+            // Les lectures Vetro : <signature> <valeur> <code> (code 0 = OK)
+            var ok = a.length < 2 || a[a.length - 1] === 0;
+            return { ok: ok, value: a[0], raw: textOf(r).slice(0, 120) };
         });
+    }
+    function readOne(get, args) {
+        return readRaw(get, args).then(function (x) { return x.ok ? x.value : null; });
     }
     function writeOne(set, sig, value) {
         return run(PREFIX + set + ' ' + sig + ' ' + value + (sig.length > 1 ? ' 0' : ''), 6000).then(function (r) {
@@ -84,29 +91,29 @@ module.exports = function (ctx) {
             return { ok: true, detail: '' };
         });
     }
+    // Lecture en une seule commande : echo marqueur, commande, echo marqueur, ...
     function readCurrent() {
         var parts = [];
         for (var i = 0; i < READS.length; i++) {
             var f = READS[i];
-            parts.push('echo ' + f.id + '=' + PREFIX + f.get + (f.args ? ' ' + f.args : ''));
+            parts.push('echo __' + f.id + '__; ' + PREFIX + f.get + (f.args ? ' ' + f.args : ''));
         }
-        return run(parts.join('; '), 12000).then(function (r) {
-            var out = {}, lines = String((r && r.stdout) || '').split('\n');
-            for (var k = 0; k < lines.length; k++) {
-                var p = lines[k].indexOf('=');
-                if (p < 0) continue;
-                var key = lines[k].slice(0, p).trim();
-                var a = ints(lines[k].slice(p + 1));
-                if (key && a.length) out[key] = a[0];
+        return run(parts.join('; '), 15000).then(function (r) {
+            var out = {};
+            var seg = String((r && r.stdout) || '').split(/__([a-zA-Z]+)__/);
+            for (var j = 1; j + 1 < seg.length; j += 2) {
+                var a = ints(seg[j + 1]);
+                if (a.length && (a.length < 2 || a[a.length - 1] === 0)) out[seg[j]] = a[0];
             }
             return out;
         });
     }
     function checkOffered(id) {
         return run(PREFIX + 'CheckPictureModeByMode i ' + id, 5000).then(function (r) {
-            if (r.exit_code) return null;
+            if (r.exit_code) return { offered: false, value: null, raw: errText(r).slice(0, 120) };
             var a = ints(r.stdout);
-            return a.length ? a[a.length - 1] : null;
+            var v = a.length ? a[a.length - 1] : null;
+            return { offered: v === 1, value: v, raw: (textOf(r) || 'réponse vide').slice(0, 120) };
         });
     }
     function doStep(step, hdr) {
@@ -124,30 +131,60 @@ module.exports = function (ctx) {
             });
         });
     }
+    function trouble(diag) {
+        var d = [];
+        d.push('mode actuel : ' + (diag.current == null ? '?' : modeName(diag.current) + ' (' + diag.current + ')'));
+        d.push('contrôle Filmmaker SDR : ' + (diag.sdr ? diag.sdr.raw : '?'));
+        d.push('contrôle Filmmaker HDR : ' + (diag.hdrCheck ? diag.hdrCheck.raw : '?'));
+        return 'Impossible de passer en Filmmaker Mode sur cette source (' + d.join(' ; ') + '). ' +
+            'Si la TV affiche le lanceur Vetro ou un menu (pas une image), reviens sur la source HDMI/TV puis réessaie ; sinon choisis Filmmaker Mode à la télécommande.';
+    }
+    // Essaie les modes dans l'ordre ; renvoie {id} du premier accepté et relu, sinon jette le diagnostic.
+    function tryModes(list, i, diag) {
+        return run(PREFIX + 'SetPictureMode ii ' + list[i] + ' 1', 8000).then(function (r) {
+            var accepted = !r.exit_code && ints(r.stdout)[0] === 0;
+            if (!accepted) return null;
+            return readRaw('GetPictureMode', 'i 1').then(function (m) {
+                return (m.ok && m.value === list[i]) ? { id: list[i] } : null;
+            });
+        }).then(function (got) {
+            if (got) return got;
+            if (i + 1 < list.length) return tryModes(list, i + 1, diag);
+            throw new Error(trouble(diag));
+        });
+    }
 
     function applyPreset() {
         if (state.busy) return Promise.resolve(snapshot());
         state.busy = true; state.error = null; state.rows = null; state.current = null;
         state.message = 'Lecture du mode image…'; state.at = Date.now();
 
-        var hdr = false, target = null, rows = [];
+        var hdr = false, target = null, rows = [], diag = {};
 
-        return checkOffered(FILMMAKER_SDR).then(function (sdr) {
+        return readRaw('GetPictureMode', 'i 1').then(function (cur) {
+            diag.current = cur.value;
+            return checkOffered(FILMMAKER_SDR);
+        }).then(function (sdr) {
+            diag.sdr = sdr;
             return checkOffered(FILMMAKER_HDR).then(function (h) {
-                if (h === 1) { hdr = true; target = FILMMAKER_HDR; }
-                else if (sdr === 1) { hdr = false; target = FILMMAKER_SDR; }
-                else { throw new Error("Filmmaker Mode n'est pas proposé sur cette source (mode Jeu, réglages verrouillés ou plage HDR en cours de changement ?). Affiche une image puis réessaie."); }
-                state.hdr = hdr;
+                diag.hdrCheck = h;
+                var tries = [];
+                if (h.offered) tries.push(FILMMAKER_HDR);
+                if (sdr.offered) tries.push(FILMMAKER_SDR);
+                if (!tries.length) tries = [FILMMAKER_SDR, FILMMAKER_HDR]; // on tente quand même
                 state.message = 'Passage en Filmmaker Mode…';
-                return run(PREFIX + 'SetPictureMode ii ' + target + ' 1', 8000);
+                return tryModes(tries, 0, diag);
             });
-        }).then(function (r) {
-            if (r.exit_code) throw new Error('Changement de mode refusé : ' + errText(r));
-            var a = ints(r.stdout);
-            if (!a.length || a[0] !== 0) throw new Error('Changement de mode refusé (réponse : ' + (textOf(r) || '?') + ')');
-            return readOne('GetPictureMode', 'i 0');
-        }).then(function (mode) {
-            if (mode !== target) throw new Error('La TV a gardé ' + (mode == null ? 'un mode inconnu' : modeName(mode) + ' (' + mode + ')') + ' au lieu de Filmmaker Mode.');
+        }).then(function (got) {
+            target = got.id;
+            hdr = target === FILMMAKER_HDR;
+            state.hdr = hdr;
+            return readRaw('GetPictureMode', 'i 1');
+        }).then(function (check) {
+            if (!check.ok || check.value !== target) {
+                throw new Error('La TV a gardé ' + (check.value == null ? 'un mode inconnu' : modeName(check.value) + ' (' + check.value + ')') + ' au lieu de Filmmaker Mode (' + (check.raw || check.value) + ').');
+            }
+            state.message = 'Réglages en cours…';
             var chain = Promise.resolve();
             for (var i = 0; i < STEPS.length; i++) {
                 (function (step) {
